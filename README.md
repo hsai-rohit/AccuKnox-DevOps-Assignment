@@ -9,4 +9,21 @@ docker build -t wisecow:local .
 docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:4499:4499 wisecow:local
 ```
 
-In another terminal, run `curl --fail http://127.0.0.1:4499/`. Stop the container with Ctrl+C. Local testing verified repeated and concurrent responses, numeric UID/GID 10001, read-only root with writable temporary storage, and SIGTERM shutdown. On 2026-12-19, Docker Scout v1.28.0 reported two critical and three high findings in Perl and SQLite, with no fixed versions reported. Trivy scanning, active-request shutdown and package reproducibility remain unverified. This is a local assessment prototype; its minimal HTTP handler lacks request/header timeouts, method and path validation, and HTML escaping. Kubernetes, TLS and CI/CD are not yet implemented.
+In another terminal, run `curl --fail http://127.0.0.1:4499/`. Stop the container with Ctrl+C. Local testing verified repeated and concurrent responses, numeric UID/GID 10001, read-only root with writable temporary storage, and SIGTERM shutdown. On 2026-12-19, Docker Scout v1.28.0 reported two critical and three high findings in Perl and SQLite, with no fixed versions reported. Trivy scanning, active-request shutdown and package reproducibility remain unverified. This is a local assessment prototype; its minimal HTTP handler lacks request/header timeouts, method and path validation, and HTML escaping. TLS and CI/CD are not yet implemented.
+
+## Local Kubernetes
+
+The manifests in `kubernetes/` were tested with a dedicated single-node Kind v0.33.0 cluster using Kubernetes v1.36.4. Two Pods became Ready, three in-cluster Service requests returned Wisecow, a deleted Pod was replaced, and a rolling restart completed with two new Ready Pods and three further successful Service requests. This confirms local behavior, not multi-node high availability. The cluster uses local images; it does not pull from a registry.
+
+From the workspace root, with Docker Desktop running and the project-specific Kind binary and kubeconfig already present:
+
+```powershell
+docker build -t wisecow:local ./AccuKnox-DevOps-Assignment
+./learning/tools/kind-v0.33.0.exe load docker-image wisecow:local --name wisecow-assessment
+kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment apply -k ./AccuKnox-DevOps-Assignment/kubernetes
+kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow rollout status deployment/wisecow
+kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow get pods,service,endpointslices
+kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow port-forward service/wisecow 8080:80
+```
+
+While port-forwarding, open `http://127.0.0.1:8080/`; stop port-forwarding with Ctrl+C. The kubeconfig contains cluster credentials and must remain private. The local Kind cluster and project tools are outside this repository; these commands assume they were already created and do not install them. NetworkPolicy enforcement, TLS and persistent deployment are not yet verified.
