@@ -9,24 +9,41 @@ docker build -t wisecow:local .
 docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:4499:4499 wisecow:local
 ```
 
-In another terminal, run `curl --fail http://127.0.0.1:4499/`. Stop the container with Ctrl+C. Local testing verified repeated and concurrent responses, numeric UID/GID 10001, read-only root with writable temporary storage, and SIGTERM shutdown. On 2026-12-19, a prior Debian image had two critical and three high Scout findings and 53 high Trivy package findings. The current Ubuntu image passed the tested vendor-severity HIGH/CRITICAL filters but still has unresolved findings at other severities, including CVSS-high glibc issues. See the [security review](docs/security-review.md) for exact results and fix status. Active-request shutdown and package reproducibility remain unverified. This is a local assessment prototype; its minimal HTTP handler lacks request/header timeouts, method and path validation, and HTML escaping. Local TLS and the Phase 8 CI workflow are described below; Kubernetes CD is not implemented.
+In another terminal, run `curl --fail http://127.0.0.1:4499/`. Stop the container with Ctrl+C. Local testing verified repeated and concurrent responses, numeric UID/GID 10001, read-only root with writable temporary storage, and SIGTERM shutdown. On 2026-12-19, a prior Debian image had two critical and three high Scout findings and 53 high Trivy package findings. The current Ubuntu image passed the tested vendor-severity HIGH/CRITICAL filters but still has unresolved findings at other severities, including CVSS-high glibc issues. See the [security review](docs/security-review.md) for exact results and fix status. Active-request shutdown and package reproducibility remain unverified. This is a local assessment prototype; its minimal HTTP handler lacks request/header timeouts, method and path validation, and HTML escaping. Local TLS and the CI workflow are described below; persistent local Kubernetes CD is not implemented.
 
 ## Local Kubernetes
 
 The manifests in `kubernetes/` were tested with a dedicated single-node Kind v0.33.0 cluster using Kubernetes v1.36.4. Two Pods became Ready, three in-cluster Service requests returned Wisecow, a deleted Pod was replaced, and a rolling restart completed with two new Ready Pods and three further successful Service requests. This confirms local behavior, not multi-node high availability. The cluster uses local images; it does not pull from a registry.
 
-From the workspace root, with Docker Desktop running and the project-specific Kind binary and kubeconfig already present:
+The commands below assume a Windows workspace with this repository in `AccuKnox-DevOps-Assignment/` and a sibling private `learning/` directory. Docker Desktop's Linux engine, `kubectl`, Python, Git for Windows OpenSSL and internet access are required. The kubeconfig and all generated keys and certificates must stay outside the repository. Check the active context and never run these commands against an unrelated cluster.
+
+For a **new** project-specific cluster, from the workspace root in PowerShell, download the official Kind binary, verify its release SHA256, and create a separate kubeconfig:
+
+```powershell
+New-Item -ItemType Directory -Force ./learning/tools | Out-Null
+curl.exe -fL -o ./learning/tools/kind-v0.33.0.exe https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-windows-amd64
+if ((Get-FileHash ./learning/tools/kind-v0.33.0.exe -Algorithm SHA256).Hash -ne '4b22adaa135368c5a465d56bbd8e520cbea87272a06ca00b6078e7b81515c9fc') { throw 'Kind checksum mismatch' }
+./learning/tools/kind-v0.33.0.exe create cluster --name wisecow-assessment --kubeconfig ./learning/wisecow-kind.kubeconfig --image kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed --wait 180s
+kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig config current-context
+```
+
+If that project cluster and kubeconfig already exist, reuse them instead of recreating or overwriting them. Confirm the context is `kind-wisecow-assessment`. Build and load the image, then create the namespace:
 
 ```powershell
 docker build -t wisecow:phase7-ubuntu-20261219 ./AccuKnox-DevOps-Assignment
 ./learning/tools/kind-v0.33.0.exe load docker-image wisecow:phase7-ubuntu-20261219 --name wisecow-assessment
-kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment apply -k ./AccuKnox-DevOps-Assignment/kubernetes
+kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment apply -f ./AccuKnox-DevOps-Assignment/kubernetes/namespace.yaml
+```
+
+Next follow **Local HTTPS with Contour** below to install Contour and create the TLS Secret before applying the full manifests. The full kustomization includes an `HTTPProxy`, so it requires Contour's CRD. After those steps, check the deployment and access the Service:
+
+```powershell
 kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow rollout status deployment/wisecow
 kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow get pods,service,endpointslices
 kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow port-forward service/wisecow 8080:80
 ```
 
-While port-forwarding, open `http://127.0.0.1:8080/`; stop port-forwarding with Ctrl+C. The kubeconfig contains cluster credentials and must remain private. The local Kind cluster and project tools are outside this repository; these commands assume they were already created and do not install them. Persistent deployment is not yet verified.
+While port-forwarding, open `http://127.0.0.1:8080/`; stop port-forwarding with Ctrl+C. Persistent local deployment is not implemented.
 
 ## Kubernetes security
 
@@ -59,7 +76,7 @@ kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-a
 kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow get httpproxy wisecow
 ```
 
-The certificate generator refuses to overwrite an existing directory. The local CA and server certificate expire after 30 days; their private keys, certificates and kubeconfig remain in `learning/` and must not be committed. Existing materials need an intentional renewal process; the commands do not install a CA into Windows trust or alter the hosts file.
+The certificate generator refuses to overwrite an existing directory. The local CA and server certificate expire after 30 days; the test certificate generated on 2026-12-19 expires on **2027-01-18**. Check and renew them before use. Their private keys, certificates and kubeconfig remain in `learning/` and must not be committed. Existing materials need an intentional renewal process; the commands do not install a CA into Windows trust or alter the hosts file.
 
 To verify, forward the controller Service on localhost:
 
@@ -100,7 +117,7 @@ runpy.run_path("scripts/app_health.py", run_name="__main__")
 '@ | ./.venv/Scripts/python.exe -
 ```
 
-The 15 unit tests passed in Windows and Linux. The Linux system monitor returned healthy output with permissive thresholds, an alert with `--max-processes 0`, and an error for a missing disk path. The Linux application checker returned UP for the deployed Wisecow HTTPS endpoint with its CA and DOWN without that CA; the test used a process-local hostname override and did not modify system DNS or trust. The tests mock metric threshold and HTTP failure scenarios rather than stressing the machine.
+The original 15 health-check unit tests passed in Windows and Linux; the later 17-test suite, including CI review-gate tests, passed on Windows and GitHub Actions. The Linux system monitor returned healthy output with permissive thresholds, an alert with `--max-processes 0`, and an error for a missing disk path. The Linux application checker returned UP for the deployed Wisecow HTTPS endpoint with its CA and DOWN without that CA; the test used a process-local hostname override and did not modify system DNS or trust. The tests mock metric threshold and HTTP failure scenarios rather than stressing the machine.
 
 ## Phase 7 image and rollout verification
 
@@ -124,7 +141,7 @@ The Trivy vendor HIGH/CRITICAL gate fails closed, and the all-severity report is
 
 ## Disposable Kubernetes integration
 
-After a trusted `main` run successfully publishes its image, the workflow creates an isolated Kind cluster on a GitHub-hosted runner. It pulls this repository's commit-tagged GHCR image and checks the published digest and image ID. It looks through earlier commits for a previously published image from the same repository; when found, it deploys that image first and rolls forward to the current image. With no earlier published ancestor, it deploys the current image and exercises a restart, which is not a test of a change between distinct images. The job verifies two Ready Pods, image identity, Service endpoints and response, and HTTPS using a fresh one-day CA and certificate with hostname verification. The credentials, kubeconfig and TLS files are temporary and removed with the cluster.
+After a trusted `main` run successfully publishes its image, the workflow creates an isolated Kind cluster on a GitHub-hosted runner. It pulls this repository's commit-tagged GHCR image and checks the published digest and image ID. It looks through earlier commits for a previously published image from the same repository; when found, it deploys that image first and rolls forward to the current image. With no earlier published ancestor, it deploys the current image and exercises a restart, which is not a test of a change between distinct images. The job verifies two Ready Pods, image identity, Service endpoints and response, and HTTPS using a fresh one-day CA and certificate with hostname verification. The job keeps credentials, kubeconfig and TLS files in a temporary directory, removes that directory at exit and attempts to delete the cluster; cluster deletion errors are ignored before the disposable runner ends.
 
 This is **disposable integration deployment**, not persistent continuous deployment. A GitHub-hosted runner cannot directly reach a private laptop cluster without connectivity into the local network. A safer future design is a locally operated pull-based reconciler that verifies approved commit-specific image digests and accesses the API locally; it would need its own access control, credential handling, lifecycle and tests. No public Kubernetes API or public-repository self-hosted runner is installed by this workflow. The ephemeral Kind cluster is single-node and its default networking does not establish that NetworkPolicy restrictions are enforced. Contour's test installation retains the cluster-wide Secret-read permission documented above.
 
