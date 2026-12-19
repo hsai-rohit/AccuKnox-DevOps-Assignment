@@ -78,16 +78,25 @@ kubectl apply -k "$work/manifests" >/dev/null
 kubectl -n wisecow rollout status deployment/wisecow --timeout=180s
 
 verify_image() {
-  local expected="$1" local_id
-  local_id=$(docker image inspect --format '{{.Id}}' "$expected")
+  local expected="$1" config_id
+  # Docker may report a manifest digest; CRI reports the OCI config digest.
+  docker image save "$expected" -o "$work/image.tar"
+  config_id=$(IMAGE_TAR="$work/image.tar" python - <<'PYIMAGE'
+import hashlib, json, os, tarfile
+with tarfile.open(os.environ['IMAGE_TAR']) as archive:
+    manifest = json.load(archive.extractfile('manifest.json'))[0]
+    config = archive.extractfile(manifest['Config']).read()
+    print('sha256:' + hashlib.sha256(config).hexdigest())
+PYIMAGE
+  )
   kubectl -n wisecow get pods -l app=wisecow -o json > "$work/pods.json"
   docker exec "$cluster-control-plane" crictl inspecti "$expected" > "$work/cri.json"
-  EXPECTED="$expected" LOCAL_ID="$local_id" PODS="$work/pods.json" CRI="$work/cri.json" python - <<'PY'
+  EXPECTED="$expected" CONFIG_ID="$config_id" PODS="$work/pods.json" CRI="$work/cri.json" python - <<'PY'
 import json, os
 from pathlib import Path
 pods = json.loads(Path(os.environ['PODS']).read_text())['items']
 cri = json.loads(Path(os.environ['CRI']).read_text())['status']
-assert cri['id'] == os.environ['LOCAL_ID'], 'Node image differs from pulled image'
+assert cri['id'] == os.environ['CONFIG_ID'], f"Node config {cri['id']} differs from pulled config {os.environ['CONFIG_ID']}"
 assert len(pods) == 2, f'Expected two Pods, got {len(pods)}'
 for pod in pods:
     c = pod['status']['containerStatuses'][0]
