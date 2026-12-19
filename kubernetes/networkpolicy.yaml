@@ -14,6 +14,12 @@ spec:
         - podSelector:
             matchLabels:
               access: wisecow-client
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: projectcontour
+          podSelector:
+            matchLabels:
+              app: envoy
       ports:
         - protocol: TCP
           port: 4499
