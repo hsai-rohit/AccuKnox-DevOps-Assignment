@@ -1,6 +1,80 @@
 [
-  {"id":"CVE-2026-146837","package":"libc6","installed_version":"2.39-0ubuntu8.13","review":"docs/security-review.md: Ubuntu medium priority, CVSS 7.0; vulnerable with no fix reported, runtime glibc, reachability not established."},
-  {"id":"CVE-2026-146837","package":"libc-bin","installed_version":"2.39-0ubuntu8.13","review":"docs/security-review.md: Ubuntu medium priority, CVSS 7.0; vulnerable with no fix reported, runtime glibc, reachability not established."},
-  {"id":"CVE-2026-146838","package":"libc6","installed_version":"2.39-0ubuntu8.13","review":"docs/security-review.md: Ubuntu medium priority, CVSS 7.4; vulnerable with no fix reported, runtime glibc, reachability not established."},
-  {"id":"CVE-2026-146838","package":"libc-bin","installed_version":"2.39-0ubuntu8.13","review":"docs/security-review.md: Ubuntu medium priority, CVSS 7.4; vulnerable with no fix reported, runtime glibc, reachability not established."}
+  {
+    "id": "CVE-2026-146837",
+    "package": "libc6",
+    "installed_version": "2.39-0ubuntu8.13",
+    "review": "docs/security-review.md: Ubuntu medium priority, CVSS 7.0; vulnerable with no fix reported, runtime glibc, reachability not established."
+  },
+  {
+    "id": "CVE-2026-146837",
+    "package": "libc-bin",
+    "installed_version": "2.39-0ubuntu8.13",
+    "review": "docs/security-review.md: Ubuntu medium priority, CVSS 7.0; vulnerable with no fix reported, runtime glibc, reachability not established."
+  },
+  {
+    "id": "CVE-2026-146838",
+    "package": "libc6",
+    "installed_version": "2.39-0ubuntu8.13",
+    "review": "docs/security-review.md: Ubuntu medium priority, CVSS 7.4; vulnerable with no fix reported, runtime glibc, reachability not established."
+  },
+  {
+    "id": "CVE-2026-146838",
+    "package": "libc-bin",
+    "installed_version": "2.39-0ubuntu8.13",
+    "review": "docs/security-review.md: Ubuntu medium priority, CVSS 7.4; vulnerable with no fix reported, runtime glibc, reachability not established."
+  },
+  {
+    "id": "CVE-2026-145112",
+    "package": "libc-bin",
+    "installed_version": "2.39-0ubuntu8.13",
+    "review": "Ubuntu medium; CVSS 3.7; Noble vulnerable, fix deferred. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-145112"
+  },
+  {
+    "id": "CVE-2026-145112",
+    "package": "libc6",
+    "installed_version": "2.39-0ubuntu8.13",
+    "review": "Ubuntu medium; CVSS 3.7; Noble vulnerable, fix deferred. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-145112"
+  },
+  {
+    "id": "CVE-2026-127039",
+    "package": "libgnutls30t64",
+    "installed_version": "3.8.3-1.1ubuntu3.6",
+    "review": "Ubuntu medium; CVSS 5.9; Noble vulnerable, fix work in progress. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-127039"
+  },
+  {
+    "id": "CVE-2026-127040",
+    "package": "libgnutls30t64",
+    "installed_version": "3.8.3-1.1ubuntu3.6",
+    "review": "Ubuntu medium; CVSS 5.9; Noble vulnerable, fix work in progress. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-127040"
+  },
+  {
+    "id": "CVE-2026-67693",
+    "package": "libgnutls30t64",
+    "installed_version": "3.8.3-1.1ubuntu3.6",
+    "review": "Ubuntu medium; CVSS 7.5 high; Noble needs evaluation; Trivy reports affected, no fix reported. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-67693"
+  },
+  {
+    "id": "CVE-2026-88647",
+    "package": "libgnutls30t64",
+    "installed_version": "3.8.3-1.1ubuntu3.6",
+    "review": "Ubuntu medium; CVSS 6.5 in latest fetched advisory, older cached score 9.1; Noble vulnerable, fix deferred. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-88647"
+  },
+  {
+    "id": "CVE-2026-88648",
+    "package": "libgnutls30t64",
+    "installed_version": "3.8.3-1.1ubuntu3.6",
+    "review": "Ubuntu medium; CVSS 3.7; Noble vulnerable, fix deferred. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-88648"
+  },
+  {
+    "id": "CVE-2026-95184",
+    "package": "libgnutls30t64",
+    "installed_version": "3.8.3-1.1ubuntu3.6",
+    "review": "Ubuntu medium; CVSS 5.9; Noble vulnerable, fix deferred. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-95184"
+  },
+  {
+    "id": "CVE-2026-95210",
+    "package": "libgnutls30t64",
+    "installed_version": "3.8.3-1.1ubuntu3.6",
+    "review": "Ubuntu medium; CVSS 4.8; Noble vulnerable, fix deferred. Reviewed 2026-12-19; https://ubuntu.com/security/CVE-2026-95210"
+  }
 ]
