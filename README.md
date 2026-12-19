@@ -70,3 +70,34 @@ kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-a
 In a second terminal run `python ./AccuKnox-DevOps-Assignment/scripts/verify-local-https.py --ca ./learning/wisecow-tls/ca.crt`. It verifies the CA and `wisecow.local` hostname while connecting to localhost. For redirect testing, run `curl.exe --noproxy '*' --resolve wisecow.local:18080:127.0.0.1 -H 'Host: wisecow.local' -I http://wisecow.local:18080/`. With the explicit Host header, the redirect points to the normal HTTPS port 443. Without it, Envoy preserves the incoming `:18080` port in the redirect. Neither destination maps automatically to the HTTPS port-forward at 18443, so use the explicit verifier instead of following this redirect locally. Stop port-forwarding with Ctrl+C. Windows curl using Schannel could not check revocation for this local CA on the test machine, so the final trust check used Python's OpenSSL-backed client rather than disabling certificate verification.
 
 On the test cluster the HTTPProxy was valid; ten trusted HTTPS requests returned Wisecow with TLS 1.3, and HTTP returned 301 to `https://wisecow.local/`. Envoy access logs showed successful responses from both backend Pod IPs. An unlabeled temporary Pod timed out connecting to both backends after the policy update. A separate test forwarded HTTPS on localhost port 443 and verified the 301 destination with the CA; binding local port 80 was denied, so the HTTP request used port 18080 with an explicit Host header. These checks do not demonstrate uninterrupted service during rollout or a new-image deployment.
+
+## Python health checks
+
+From the repository directory, create a virtual environment and install the pinned direct and transitive dependencies:
+
+```powershell
+python -m venv .venv
+./.venv/Scripts/python.exe -m pip install -r requirements.txt
+./.venv/Scripts/python.exe -m unittest discover -s tests -v
+./.venv/Scripts/python.exe scripts/system_health.py --cpu-threshold 80 --memory-threshold 80 --disk-threshold 80 --max-processes 500 --disk-path / --log-file health.log
+./.venv/Scripts/python.exe scripts/app_health.py https://example.com/ --timeout 5 --expected-status 200 --retries 2 --max-response-time 3
+```
+
+On Linux, use `.venv/bin/python` instead. The system monitor samples CPU over one second, reports memory and disk usage, and counts the process IDs visible to it, including sleeping processes. A container may see a limited PID namespace while psutil CPU and memory readings can reflect the host rather than cgroup limits; run it on the intended Linux host for host monitoring. Threshold alerts occur when a value exceeds its limit. Use a suitable disk path; `--log-file` appends results and is optional. Both programs return 0 for healthy, 1 for an alert or DOWN, and 2 for invalid arguments or a system-monitor collection/logging error.
+
+The application checker measures elapsed time per request, follows redirects, expects HTTP 200 by default, and retries failed attempts when requested. `--timeout` sets Requests' connect/read timeout, not a guaranteed total deadline. Use `--ca-cert` to supply a CA file; certificate validation is never disabled. The target hostname must resolve to the endpoint. For the local Kind port-forward shown above, the following PowerShell example invokes the actual checker with a process-local DNS override; it leaves the hosts file and Windows trust unchanged:
+
+```powershell
+@'
+import os, runpy, socket, sys
+os.environ["NO_PROXY"] = "wisecow.local"
+original = socket.getaddrinfo
+def resolve(host, port, *args, **kwargs):
+    return original("127.0.0.1" if host == "wisecow.local" else host, port, *args, **kwargs)
+socket.getaddrinfo = resolve
+sys.argv = ["scripts/app_health.py", "https://wisecow.local:18443/", "--ca-cert", "../learning/wisecow-tls/ca.crt"]
+runpy.run_path("scripts/app_health.py", run_name="__main__")
+'@ | ./.venv/Scripts/python.exe -
+```
+
+The 15 unit tests passed in Windows and Linux. The Linux system monitor returned healthy output with permissive thresholds, an alert with `--max-processes 0`, and an error for a missing disk path. The Linux application checker returned UP for the deployed Wisecow HTTPS endpoint with its CA and DOWN without that CA; the test used a process-local hostname override and did not modify system DNS or trust. The tests mock metric threshold and HTTP failure scenarios rather than stressing the machine.

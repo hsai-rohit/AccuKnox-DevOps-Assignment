@@ -11,7 +11,8 @@
 kubeconfig
 tls/
 
-# Python and editor files
+# Local logs, Python and editor files
+*.log
 __pycache__/
 *.py[cod]
 .pytest_cache/
