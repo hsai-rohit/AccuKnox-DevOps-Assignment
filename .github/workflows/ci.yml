@@ -23,7 +23,7 @@ jobs:
           .venv/bin/python -m pip check
           .venv/bin/python -m unittest discover -s tests -v
       - name: ShellCheck maintained scripts
-        run: shellcheck app/wisecow.sh scripts/ci-image-test.sh
+        run: shellcheck app/wisecow.sh scripts/ci-image-test.sh scripts/ci-kind-integration.sh
       - name: Build once
         run: |
           docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --tag wisecow:ci .
@@ -78,6 +78,9 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     needs: verify
     runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.push.outputs.image_digest }}
+      image_id: ${{ steps.push.outputs.image_id }}
     permissions:
       contents: read
       packages: write
@@ -96,6 +99,7 @@ jobs:
       - name: Require CVSS security review
         run: python scripts/ci-cvss-review.py trivy-all.json
       - name: Publish the verified image
+        id: push
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
@@ -109,6 +113,8 @@ jobs:
           docker image rm wisecow:ci "$image"
           docker pull "$image"
           test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(cat image-id.txt)"
+          echo "image_digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")" >> "$GITHUB_OUTPUT"
+          echo "image_id=$(cat image-id.txt)" >> "$GITHUB_OUTPUT"
 
   scout:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_DOCKER_SCOUT == 'true' }}
@@ -135,3 +141,23 @@ jobs:
           write-comment: false
           dockerhub-user: ${{ secrets.DOCKERHUB_USER }}
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  kubernetes-integration:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Deploy and test in disposable Kind cluster
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLISHED_IMAGE: ${{ needs.publish.outputs.image_digest }}
+          PUBLISHED_ID: ${{ needs.publish.outputs.image_id }}
+        run: bash scripts/ci-kind-integration.sh
