@@ -1,0 +1,3 @@
+Repository: https://github.com/nyrahul/wisecow
+Branch: main
+Commit: 32b220c9deecb46d621f6c849599d838b39ad488

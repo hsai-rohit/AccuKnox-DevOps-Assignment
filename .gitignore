@@ -1,0 +1,19 @@
+# Local credentials and generated certificates
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.kubeconfig
+kubeconfig
+tls/
+
+# Python and editor files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.vscode/
