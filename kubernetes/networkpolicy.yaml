@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wisecow-ingress
+  namespace: wisecow
+spec:
+  podSelector:
+    matchLabels:
+      app: wisecow
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              access: wisecow-client
+      ports:
+        - protocol: TCP
+          port: 4499

@@ -26,4 +26,12 @@ kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-a
 kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow port-forward service/wisecow 8080:80
 ```
 
-While port-forwarding, open `http://127.0.0.1:8080/`; stop port-forwarding with Ctrl+C. The kubeconfig contains cluster credentials and must remain private. The local Kind cluster and project tools are outside this repository; these commands assume they were already created and do not install them. NetworkPolicy enforcement, TLS and persistent deployment are not yet verified.
+While port-forwarding, open `http://127.0.0.1:8080/`; stop port-forwarding with Ctrl+C. The kubeconfig contains cluster credentials and must remain private. The local Kind cluster and project tools are outside this repository; these commands assume they were already created and do not install them. TLS and persistent deployment are not yet verified.
+
+## Kubernetes security
+
+The Deployment uses two non-root Pods, a read-only root filesystem, a bounded `/tmp`, dropped capabilities, RuntimeDefault seccomp, disabled ServiceAccount token automount, resource limits and HTTP readiness/liveness probes. On the local Kind cluster, both Pods were Ready and runtime checks confirmed their user, root mount, effective capabilities, seccomp filter, missing token and CPU/memory limits. A separate temporary Pod with deliberately failing probes became unready and was restarted; it was removed after the test.
+
+`kubernetes/networkpolicy.yaml` limits ingress to the Wisecow Pods on TCP port 4499 to Pods in the `wisecow` namespace labeled `access: wisecow-client`. In this Kind cluster, two temporary clients both reached both Wisecow Pods before the policy; afterward the labeled client reached both Pods and the Service, while the unlabeled client timed out. Policies are additive and enforcement depends on the cluster network plugin. Pod labels are not an authentication mechanism; anyone allowed to create suitably labeled Pods in that namespace may match the rule. Egress is not restricted. An ingress controller in another namespace will need an explicit reviewed allow rule before it can reach Wisecow. Kubernetes node-originated probes and port-forwarding should not be treated as proof of allowed or denied Pod traffic.
+
+The test cluster has one node; neither multi-node availability nor uninterrupted service during rollouts has been proven. The Phase 3 rolling restart reused the existing image and did not test a new-image rollout.
