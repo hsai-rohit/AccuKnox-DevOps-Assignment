@@ -57,10 +57,11 @@ kubectl -n projectcontour rollout status daemonset/envoy --timeout=240s
 kubectl apply -f kubernetes/namespace.yaml >/dev/null
 
 # Only public certificate metadata is printed; keys and certificate files remain in RUNNER_TEMP.
-openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/ca.key" -out "$work/ca.crt" -days 1 -subj '/CN=Wisecow CI CA' 2>/dev/null
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/ca.key" -out "$work/ca.crt" -days 1 -subj '/CN=Wisecow CI CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -addext 'subjectKeyIdentifier=hash' 2>/dev/null
 openssl req -new -newkey rsa:2048 -nodes -keyout "$work/tls.key" -out "$work/tls.csr" -subj '/CN=wisecow.local' 2>/dev/null
-printf 'subjectAltName=DNS:wisecow.local\nextendedKeyUsage=serverAuth\n' > "$work/extensions.cnf"
+printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nsubjectAltName=DNS:wisecow.local\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n' > "$work/extensions.cnf"
 openssl x509 -req -in "$work/tls.csr" -CA "$work/ca.crt" -CAkey "$work/ca.key" -CAcreateserial -out "$work/tls.crt" -days 1 -extfile "$work/extensions.cnf" 2>/dev/null
+openssl verify -x509_strict -verify_hostname wisecow.local -CAfile "$work/ca.crt" "$work/tls.crt"
 kubectl -n wisecow create secret tls wisecow-tls --cert="$work/tls.crt" --key="$work/tls.key" >/dev/null
 
 cp -R kubernetes "$work/manifests"
