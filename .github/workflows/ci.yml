@@ -18,9 +18,10 @@ jobs:
           persist-credentials: false
       - name: Python tests and dependency consistency
         run: |
-          python -m pip install -r requirements.txt
-          python -m pip check
-          python -m unittest discover -s tests -v
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip check
+          .venv/bin/python -m unittest discover -s tests -v
       - name: ShellCheck maintained scripts
         run: shellcheck app/wisecow.sh scripts/ci-image-test.sh
       - name: Build once
