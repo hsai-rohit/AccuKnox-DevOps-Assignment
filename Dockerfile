@@ -1,11 +1,15 @@
-FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
 
 ENV PATH="/usr/games:${PATH}"
 
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
-        bash cowsay fortune-mod fortunes-min socat \
+        bash=5.2.21-2ubuntu4 \
+        cowsay=3.03+dfsg2-8 \
+        fortune-mod=1:1.99.1-7.3build1 \
+        fortunes-min=1:1.99.1-7.3build1 \
+        socat=1.8.0.0-4ubuntu0.1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --chmod=0755 app/wisecow.sh /usr/local/bin/wisecow

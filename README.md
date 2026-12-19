@@ -9,7 +9,7 @@ docker build -t wisecow:local .
 docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:4499:4499 wisecow:local
 ```
 
-In another terminal, run `curl --fail http://127.0.0.1:4499/`. Stop the container with Ctrl+C. Local testing verified repeated and concurrent responses, numeric UID/GID 10001, read-only root with writable temporary storage, and SIGTERM shutdown. On 2026-12-19, Docker Scout v1.28.0 reported two critical and three high findings in Perl and SQLite, with no fixed versions reported. Trivy scanning, active-request shutdown and package reproducibility remain unverified. This is a local assessment prototype; its minimal HTTP handler lacks request/header timeouts, method and path validation, and HTML escaping. Local TLS is described below; CI/CD is not yet implemented.
+In another terminal, run `curl --fail http://127.0.0.1:4499/`. Stop the container with Ctrl+C. Local testing verified repeated and concurrent responses, numeric UID/GID 10001, read-only root with writable temporary storage, and SIGTERM shutdown. On 2026-12-19, a prior Debian image had two critical and three high Scout findings and 53 high Trivy package findings. The current Ubuntu image passed the tested vendor-severity HIGH/CRITICAL filters but still has unresolved findings at other severities, including CVSS-high glibc issues. See the [security review](docs/security-review.md) for exact results and fix status. Active-request shutdown and package reproducibility remain unverified. This is a local assessment prototype; its minimal HTTP handler lacks request/header timeouts, method and path validation, and HTML escaping. Local TLS is described below; CI/CD is not yet implemented.
 
 ## Local Kubernetes
 
@@ -18,8 +18,8 @@ The manifests in `kubernetes/` were tested with a dedicated single-node Kind v0.
 From the workspace root, with Docker Desktop running and the project-specific Kind binary and kubeconfig already present:
 
 ```powershell
-docker build -t wisecow:local ./AccuKnox-DevOps-Assignment
-./learning/tools/kind-v0.33.0.exe load docker-image wisecow:local --name wisecow-assessment
+docker build -t wisecow:phase7-ubuntu-20261219 ./AccuKnox-DevOps-Assignment
+./learning/tools/kind-v0.33.0.exe load docker-image wisecow:phase7-ubuntu-20261219 --name wisecow-assessment
 kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment apply -k ./AccuKnox-DevOps-Assignment/kubernetes
 kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow rollout status deployment/wisecow
 kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-assessment -n wisecow get pods,service,endpointslices
@@ -34,7 +34,7 @@ The Deployment uses two non-root Pods, a read-only root filesystem, a bounded `/
 
 `kubernetes/networkpolicy.yaml` permits ingress to Wisecow Pods on TCP port 4499 from Pods in the `wisecow` namespace labeled `access: wisecow-client`, and from the controller described below. In this Kind cluster, two temporary clients both reached both Wisecow Pods before the policy; afterward the labeled client reached both Pods and the Service, while the unlabeled client timed out. Policies are additive and enforcement depends on the cluster network plugin. Pod labels are not an authentication mechanism; anyone allowed to create suitably labeled Pods in that namespace may match the rule. Egress is not restricted. The policy also permits Envoy Pods labeled `app: envoy` in the `projectcontour` namespace to connect to port 4499. Kubernetes node-originated probes and port-forwarding should not be treated as proof of allowed or denied Pod traffic.
 
-The test cluster has one node; neither multi-node availability nor uninterrupted service during rollouts has been proven. The Phase 3 rolling restart reused the existing image and did not test a new-image rollout.
+The test cluster has one node; multi-node availability and uninterrupted service during rollouts have not been proven. A Phase 7 new-image rollout was sampled as described below.
 
 ## Local HTTPS with Contour
 
@@ -69,7 +69,7 @@ kubectl --kubeconfig ./learning/wisecow-kind.kubeconfig --context kind-wisecow-a
 
 In a second terminal run `python ./AccuKnox-DevOps-Assignment/scripts/verify-local-https.py --ca ./learning/wisecow-tls/ca.crt`. It verifies the CA and `wisecow.local` hostname while connecting to localhost. For redirect testing, run `curl.exe --noproxy '*' --resolve wisecow.local:18080:127.0.0.1 -H 'Host: wisecow.local' -I http://wisecow.local:18080/`. With the explicit Host header, the redirect points to the normal HTTPS port 443. Without it, Envoy preserves the incoming `:18080` port in the redirect. Neither destination maps automatically to the HTTPS port-forward at 18443, so use the explicit verifier instead of following this redirect locally. Stop port-forwarding with Ctrl+C. Windows curl using Schannel could not check revocation for this local CA on the test machine, so the final trust check used Python's OpenSSL-backed client rather than disabling certificate verification.
 
-On the test cluster the HTTPProxy was valid; ten trusted HTTPS requests returned Wisecow with TLS 1.3, and HTTP returned 301 to `https://wisecow.local/`. Envoy access logs showed successful responses from both backend Pod IPs. An unlabeled temporary Pod timed out connecting to both backends after the policy update. A separate test forwarded HTTPS on localhost port 443 and verified the 301 destination with the CA; binding local port 80 was denied, so the HTTP request used port 18080 with an explicit Host header. These checks do not demonstrate uninterrupted service during rollout or a new-image deployment.
+On the test cluster the HTTPProxy was valid; ten trusted HTTPS requests returned Wisecow with TLS 1.3, and HTTP returned 301 to `https://wisecow.local/`. Envoy access logs showed successful responses from both backend Pod IPs. An unlabeled temporary Pod timed out connecting to both backends after the policy update. A separate test forwarded HTTPS on localhost port 443 and verified the 301 destination with the CA; binding local port 80 was denied, so the HTTP request used port 18080 with an explicit Host header. These earlier checks did not demonstrate uninterrupted service or a new-image deployment; a later rollout test is described below.
 
 ## Python health checks
 
@@ -101,3 +101,15 @@ runpy.run_path("scripts/app_health.py", run_name="__main__")
 ```
 
 The 15 unit tests passed in Windows and Linux. The Linux system monitor returned healthy output with permissive thresholds, an alert with `--max-processes 0`, and an error for a missing disk path. The Linux application checker returned UP for the deployed Wisecow HTTPS endpoint with its CA and DOWN without that CA; the test used a process-local hostname override and did not modify system DNS or trust. The tests mock metric threshold and HTTP failure scenarios rather than stressing the machine.
+
+## Phase 7 image and rollout verification
+
+The project image uses Ubuntu 24.04 LTS with a digest-pinned base and pinned direct apt package versions. `cowsay`, `fortune-mod` and `fortunes-min` come from Ubuntu Universe; Canonical's standard Main security commitment does not automatically cover Universe packages in the same way. No Ubuntu Pro repository was used. Apt upgrades and transitive packages are not snapshot-pinned, and the local image tag is mutable: rebuilding it can produce a different image.
+
+The image built on 2026-12-19 had Docker image ID `sha256:cb16e3815d85f0604b08f2dcbd09ad6848d661a2a1409748d1b81e473bcff54d` and scanned image config ID `sha256:9a341ba635a5d3fb8ca7d61a51a16986d32a9eb95f4c1994fbb0dad4ab979afa`. Its hardened container passed 20 sequential and 20 concurrent HTTP checks and SIGTERM shutdown. The exact image was loaded into Kind and both Ready Pods were correlated to that scanned config ID. Three authorized in-cluster Service requests and a separate CA-verified HTTPS request passed after the rollout.
+
+During a 4.32-second rollout-status interval, 11 sampled HTTPS requests succeeded. The entire roughly 60-second, single-client observation recorded 177 successes and no failures; the largest gap between samples was about 0.80 seconds. This sample does not establish zero downtime or multi-node availability.
+
+Trivy 0.77.0 with its 2026-12-19 vulnerability database returned no vendor-rated HIGH/CRITICAL findings on this image; Scout 1.28.0 also returned none with that filter. The unfiltered Trivy report still had 40 affected package/CVE entries across 24 CVEs (35 MEDIUM and 5 LOW). Ubuntu lists glibc `CVE-2026-146837` and `CVE-2026-146838` as vulnerable with medium vendor priority but high CVSS scores. No fix was reported in the saved scan. These are not suppressed or considered resolved.
+
+A future publishing workflow is **not implemented**. The proposed policy is to block publication when Trivy or Scout reports vendor HIGH/CRITICAL findings, retain an all-severity report, and require explicit security review of CVSS-high issues even if a vendor rates them lower. The tested filtered scanner gates passed; the broader CVSS-high risk remains unresolved, so that proposed review is not complete. The untouched upstream script still has documented ShellCheck findings; the maintained application script passes.

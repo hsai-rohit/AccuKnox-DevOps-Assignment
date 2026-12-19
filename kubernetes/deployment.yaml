@@ -27,7 +27,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: wisecow
-          image: wisecow:local
+          image: wisecow:phase7-ubuntu-20261219
           imagePullPolicy: Never
           ports:
             - name: http

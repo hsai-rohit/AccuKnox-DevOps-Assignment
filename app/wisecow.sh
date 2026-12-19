@@ -3,7 +3,7 @@
 set -euo pipefail
 
 if [[ "${1:-}" == "--handle" ]]; then
-    IFS= read -r request || exit 0
+    IFS= read -r || exit 0
     while IFS= read -r header && [[ "$header" != $'\r' && -n "$header" ]]; do
         :
     done
