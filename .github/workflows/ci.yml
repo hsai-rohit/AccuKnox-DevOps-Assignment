@@ -1,0 +1,120 @@
+name: Wisecow CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python tests and dependency consistency
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+          python -m unittest discover -s tests -v
+      - name: ShellCheck maintained scripts
+        run: shellcheck app/wisecow.sh scripts/ci-image-test.sh
+      - name: Build once
+        run: |
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --tag wisecow:ci .
+          docker image inspect --format '{{.Id}}' wisecow:ci > image-id.txt
+      - name: Test image
+        run: bash scripts/ci-image-test.sh wisecow:ci
+      - name: Scan all severities, including secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IGNOREFILE: /dev/null
+        with:
+          image-ref: wisecow:ci
+          version: v0.77.0
+          cache: 'false'
+          scanners: vuln,secret
+          format: json
+          output: trivy-all.json
+          exit-code: '0'
+      - name: Confirm scan used the tested image
+        run: python -c "import json, pathlib; assert json.load(open('trivy-all.json'))['Metadata']['ImageID'] == pathlib.Path('image-id.txt').read_text().strip()"
+      - name: Enforce Trivy HIGH and CRITICAL gate
+        env:
+          TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
+        run: |
+          trivy image --skip-db-update --ignorefile /dev/null --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 wisecow:ci
+      - name: Save scan report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-all-severities
+          path: trivy-all.json
+          if-no-files-found: warn
+      - name: Save tested image for trusted main push
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          docker save wisecow:ci -o image.tar
+          sha256sum image.tar image-id.txt trivy-all.json > checksums.txt
+      - name: Transfer tested image and scan
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-image
+          path: |
+            image.tar
+            image-id.txt
+            trivy-all.json
+            checksums.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested-image
+      - name: Verify transferred image
+        run: |
+          sha256sum --check checksums.txt
+          docker load -i image.tar
+          test "$(docker image inspect --format '{{.Id}}' wisecow:ci)" = "$(cat image-id.txt)"
+      - name: Docker Scout HIGH and CRITICAL gate
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        with:
+          command: cves
+          image: wisecow:ci
+          only-severities: critical,high
+          exit-code: true
+          write-comment: false
+          dockerhub-user: ${{ secrets.DOCKERHUB_USER }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Require CVSS security review
+        run: python scripts/ci-cvss-review.py trivy-all.json
+      - name: Publish the verified image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}:$COMMIT_SHA"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker tag wisecow:ci "$image"
+          docker push "$image"
+          docker image rm wisecow:ci "$image"
+          docker pull "$image"
+          test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(cat image-id.txt)"

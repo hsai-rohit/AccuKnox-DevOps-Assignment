@@ -1,0 +1,6 @@
+[
+  {"id":"CVE-2026-146837","package":"libc6","installed_version":"2.39-0ubuntu8.13","review":"docs/security-review.md: Ubuntu medium priority, CVSS 7.0; vulnerable with no fix reported, runtime glibc, reachability not established."},
+  {"id":"CVE-2026-146837","package":"libc-bin","installed_version":"2.39-0ubuntu8.13","review":"docs/security-review.md: Ubuntu medium priority, CVSS 7.0; vulnerable with no fix reported, runtime glibc, reachability not established."},
+  {"id":"CVE-2026-146838","package":"libc6","installed_version":"2.39-0ubuntu8.13","review":"docs/security-review.md: Ubuntu medium priority, CVSS 7.4; vulnerable with no fix reported, runtime glibc, reachability not established."},
+  {"id":"CVE-2026-146838","package":"libc-bin","installed_version":"2.39-0ubuntu8.13","review":"docs/security-review.md: Ubuntu medium priority, CVSS 7.4; vulnerable with no fix reported, runtime glibc, reachability not established."}
+]
