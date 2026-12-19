@@ -94,7 +94,8 @@ PYIMAGE
   EXPECTED="$expected" CONFIG_ID="$config_id" PODS="$work/pods.json" CRI="$work/cri.json" python - <<'PY'
 import json, os
 from pathlib import Path
-pods = json.loads(Path(os.environ['PODS']).read_text())['items']
+all_pods = json.loads(Path(os.environ['PODS']).read_text())['items']
+pods = [pod for pod in all_pods if not pod['metadata'].get('deletionTimestamp')]
 cri = json.loads(Path(os.environ['CRI']).read_text())['status']
 assert cri['id'] == os.environ['CONFIG_ID'], f"Node config {cri['id']} differs from pulled config {os.environ['CONFIG_ID']}"
 assert len(pods) == 2, f'Expected two Pods, got {len(pods)}'
